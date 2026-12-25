@@ -1,10 +1,13 @@
 // 화면과 무관한 문제 만들기·쓰기 판정. test.mjs로 검사한다.
 import { HANJA, DAYS, STROKES } from "./data.js";
+// easy·hard는 이미 저장된 기록에 쓰인 이름이라 바꾸지 않는다
 export const LEVELS = {
-  easy: { name: "새싹", quiz: 8, choices: 3, match: 4, make: 4, extraTiles: 1, tol: 20, write: 3, flip: false },
-  hard: { name: "도전", quiz: 12, choices: 4, match: 6, make: 6, extraTiles: 3, tol: 15, write: 6, flip: true },
+  easy: { name: "초급", age: "7~8세", kinds: ["hide", "blank", "word"], quiz: 8, choices: 3, match: 4, make: 4, extraTiles: 1, tol: 20, write: 3, flip: false },
+  hard: { name: "중급", age: "9~12세", kinds: ["hide", "blank", "mean", "word"], quiz: 12, choices: 4, match: 6, make: 6, extraTiles: 3, tol: 15, write: 6, flip: true },
+  top: { name: "고급", age: "13~14세", kinds: ["odd", "blank", "mean", "word"], quiz: 16, choices: 5, match: 8, make: 8, extraTiles: 5, tol: 13, write: 8, flip: true, alone: true },
 };
 export const name = h => `${HANJA[h].hun} ${HANJA[h].eum}`;
+export const batchim = t => (t.charCodeAt(t.length - 1) - 0xac00) % 28; // 0이면 받침 없음
 export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 export const wordsOf = h => ["book", "extra"].flatMap(src => HANJA[h][src].map(([w, i, d]) => ({ key: `w:${h}${w}`, h, w, i, d, src })));
 export const ALL = Object.keys(HANJA).flatMap(wordsOf);
@@ -29,7 +32,13 @@ export function charQuestion(h, n) {
 }
 export function wordQuestion(w, kind, n) {
   const base = { key: w.key, h: w.h, src: w.src, word: w };
-  if (kind === "hide") {
+  // 소리는 같지만 그 한자가 아닌 단어 하나를 찾는다. 단어가 모자란 한자는 숨은 단어 찾기로 바꾼다
+  const mine = wordsOf(w.h).map(o => o.w);
+  if (kind === "odd" && mine.length >= n - 1) {
+    const ans = shuffle(HANJA[w.h].fake)[0];
+    return { ...base, odd: true, ask: `‘${name(w.h)}’ 한자가 들어 있지 않은 단어는?`, big: w.h, opts: shuffle([ans, w.w, ...shuffle(mine.filter(x => x !== w.w)).slice(0, n - 2)]), ans, note: `‘${ans}’의 ‘${HANJA[w.h].eum}’${batchim(HANJA[w.h].eum) ? "은" : "는"} ‘${name(w.h)}’${batchim(HANJA[w.h].eum) ? "이" : "가"} 아니에요` };
+  }
+  if (kind === "hide" || kind === "odd") {
     const others = ALL.filter(o => !o.w.includes(HANJA[w.h].eum)).map(o => o.w);
     const wrong = [...shuffle(HANJA[w.h].fake), ...shuffle(others)].slice(0, n - 1);
     return { ...base, ask: `‘${name(w.h)}’ 한자가 숨어 있는 단어는?`, big: w.h, opts: shuffle([w.w, ...wrong]), ans: w.w };
@@ -42,7 +51,7 @@ export function wordQuestion(w, kind, n) {
 export function makeQuiz(days, levelId, miss = {}) {
   const L = LEVELS[levelId], n = L.quiz / 2, words = hanjaOf(days).flatMap(wordsOf), by = s => words.filter(w => w.src === s);
   const chars = pick(hanjaOf(days).map(h => ({ key: `c:${h}`, h })), Math.min(hanjaOf(days).length, n / 2), miss);
-  const kinds = shuffle(levelId === "hard" ? ["hide", "blank", "mean", "word"] : ["hide", "blank", "word"]);
+  const kinds = shuffle(L.kinds);
   let k = 0;
   const ask = w => wordQuestion(w, kinds[k++ % kinds.length], L.choices);
   return shuffle([...chars.map(c => charQuestion(c.h, L.choices)), ...pick(by("book"), n - chars.length, miss).map(ask), ...pick(by("extra"), n, miss).map(ask)]);
@@ -51,7 +60,7 @@ export function questionFor(key, levelId) {
   const n = LEVELS[levelId].choices;
   if (key.startsWith("c:")) return HANJA[key.slice(2)] ? charQuestion(key.slice(2), n) : null;
   const w = ALL.find(x => x.key === key);
-  return w ? wordQuestion(w, shuffle(["hide", "blank", "word"])[0], n) : null;
+  return w ? wordQuestion(w, shuffle(LEVELS[levelId].kinds)[0], n) : null;
 }
 export const tilesOf = w => [...w.w].map((c, i) => i === w.i ? w.h : c);
 export function makeTiles(w, extra) {
